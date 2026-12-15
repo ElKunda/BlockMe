@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BlockMe</title>
+<meta name="claude:search" content="BlockMe est un jeu de stratégie de 2 à 4 joueurs où l’on traverse un plateau en posant et cassant des murs, avec une case bonus au centre. On joue sur le même écran ou contre l’ordinateur.">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e7edf3;--ink:#172a45;--board:#fff;--line:#c5d0dd;--btn:#d5deea;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101c30;--ink:#edf2f8;--board:#182944;--line:#344968;--btn:#263b5c;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#101c30;--ink:#edf2f8;--board:#182944;--line:#344968;--btn:#263b5c;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px 'Baloo 2',system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:12px}
+h1{font-size:2.4rem;font-weight:800;margin:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}
+button,select{font:inherit;color:var(--ink);background:var(--btn);border:2px solid transparent;border-radius:8px;padding:6px 12px}
+button.on{border-color:var(--ink)}
+button:disabled{opacity:.4}
+.ic{width:44px;height:44px;fill:currentColor;vertical-align:middle}
+[data-m],[data-w]{min-width:56px;min-height:56px;font-size:2rem;padding:4px}
+[data-w]{touch-action:none;cursor:grab;user-select:none}
+.ic path{fill:none;stroke:currentColor;stroke-width:8}
+#board{width:100%;display:block;background:var(--board);border-radius:10px;touch-action:manipulation}
+#msg{min-height:3em}
+[hidden]{display:none!important}
+.box{background:var(--board);border-radius:10px;padding:8px;margin:8px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.box h2{width:100%;margin:0;font-size:1rem}
+.big{width:100%;font-weight:800;padding:10px}
+.card{flex:1 1 45%;display:flex;gap:6px;align-items:center;background:var(--board);border-radius:10px;padding:4px 8px;border-left:6px solid}
+.card small{display:block;opacity:.7}.card .ic{width:14px;height:14px}.card time{margin-left:auto;font-weight:800}
+.bomb{color:#e0453a;display:inline-block;animation:bomb 1s infinite}
+@keyframes bomb{50%{transform:scale(1.5)}}
+@media(prefers-reduced-motion:reduce){.bomb{animation:none}}
+#wbox{flex:1;justify-content:center}
+nav{display:flex;gap:6px;margin-top:12px}nav button{flex:1}
+input{font:inherit;padding:4px 8px;border-radius:8px}
+.main{background:#000;color:#fff;border-color:var(--line)}
+.line{display:flex;width:100%;gap:10px;align-items:center;background:var(--board);margin:8px 0;text-align:left}
+.line i{font-style:normal;background:var(--btn);border-radius:12px;width:44px;height:44px;display:grid;place-items:center;font-size:1.5rem}
+.line em{margin-left:auto;font-style:normal;opacity:.55}
+dialog{width:min(94vw,520px);background:var(--bg);color:var(--ink);border:2px solid var(--line);border-radius:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.two .box{display:block;margin:0}.two input{width:100%}
+.hop{display:inline-block;animation:hop 1s infinite}.spin{display:inline-block;animation:spin 3s linear infinite}
+@keyframes hop{50%{transform:translateY(-6px)}}@keyframes spin{to{transform:rotateY(360deg)}}
+@media(prefers-reduced-motion:reduce){.hop,.spin{animation:none}}
+#top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#stats{font-weight:800;text-align:right}
+</style></head><body><main>
+<header id="top"><h1>BlockMe</h1><div id="stats"></div></header>
+<section id="home">
+<div class="box"><button class="big main" data-play="online">⚡ Match en ligne</button><button class="big" data-play="friend">🤝 Jouer avec un ami</button><button class="big" data-play="ai">🤖 Jouer contre l’IA</button></div>
+<div id="r1"></div></section>
+<dialog id="dlg"></dialog>
+<section id="rank" hidden><h1>Classement</h1><div class="box" id="score"></div><p>Le classement des meilleurs joueurs arrivera avec le jeu en ligne.</p></section>
+<section id="profile" hidden><h1>Profil</h1><div class="box"><label>Nom d’utilisateur <input id="name" maxlength="14"></label></div><div id="r2"></div>
+<div class="box"><label><input type="checkbox" id="son"> Sons</label><label><input type="checkbox" id="vib"> Vibrations</label><label>Thème <select id="theme"><option value="">Automatique</option><option value="light">Clair</option><option value="dark">Sombre</option></select></label><label>Langue <select><option>Français</option></select></label></div>
+<div class="box" id="acct"></div><div class="box"><h2>Amis</h2>La liste d’amis arrive à la prochaine étape.</div></section>
+<section id="game" hidden>
+<div class="row"><button id="resign">🏳️ Se résigner</button></div>
+<div class="row" id="players"></div>
+<svg id="board" viewBox="-.2 -.2 15.4 15.4" role="img" aria-label="Plateau de jeu"></svg>
+<div class="row"><div class="box" id="wbox"><b id="wn"></b>
+<button data-w="h" aria-label="Mur horizontal" title="Mur horizontal"><svg class="ic" viewBox="0 0 40 40"><rect x="2" y="15" width="36" height="10" rx="3"/></svg></button>
+<button data-w="v" aria-label="Mur vertical" title="Mur vertical"><svg class="ic" viewBox="0 0 40 40"><rect x="15" y="2" width="10" height="36" rx="3"/></svg></button>
+<button data-w="A" aria-label="L gauche et bas"><svg class="ic" viewBox="0 0 40 40"><path d="M9 3V31H37"/></svg></button>
+<button data-w="B" aria-label="L bas et droite"><svg class="ic" viewBox="0 0 40 40"><path d="M3 31H31V3"/></svg></button>
+<button data-w="C" aria-label="L droite et haut"><svg class="ic" viewBox="0 0 40 40"><path d="M3 9H31V37"/></svg></button>
+<button data-w="D" aria-label="L haut et gauche"><svg class="ic" viewBox="0 0 40 40"><path d="M37 9H9V37"/></svg></button>
+</div><div class="box"><button data-m="break" aria-label="Marteau : casser un mur" title="Casser un mur">🔨</button><b id="bn"></b></div>
+</div>
+<p id="msg" aria-live="polite"></p>
+<div class="row" id="emos"></div>
+</section>
+<nav><button data-s="home">🏠 Accueil</button><button data-s="rank">🏆 Classement</button><button data-s="profile">👤 Profil</button></nav>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const N=15,C=7,$=s=>document.querySelector(s);
+const SEATS=[{n:'Rouge',c:'#e0453a',r:14,col:7,goal:(r,c)=>r===0},{n:'Bleu',c:'#2f7de1',r:0,col:7,goal:(r,c)=>r===14},{n:'Vert',c:'#1f9d63',r:7,col:0,goal:(r,c)=>c===14},{n:'Jaune',c:'#d99a00',r:7,col:14,goal:(r,c)=>c===0}];
+const DIRS=[[-1,0],[1,0],[0,-1],[0,1]];
+let P,walls,turn,mode,winner,bonus,note,timer;
+const inB=(r,c)=>r>=0&&c>=0&&r<N&&c<N;
+const sides=(r,c)=>[`h,${r-1},${c}`,`h,${r},${c}`,`v,${r},${c-1}`,`v,${r},${c}`];
+function units(k){
+  const [t,y,x]=k.split(','),r=+y,c=+x;
+  if(t==='h')return[k,`h,${r},${c+1}`];
+  if(t==='v')return[k,`v,${r+1},${c}`];
+  const [top,bot,left,right]=sides(r,c);
+  return{A:[left,bot],B:[bot,right],C:[right,top],D:[top,left]}[t];
+}
+let B=new Set(),drag=null,ghost=null;
+const sync=()=>B=new Set([...walls.keys()].flatMap(units));
+const open=(r,c,a,b)=>inB(a,b)&&!B.has(r===a?`v,${r},${Math.min(c,b)}`:`h,${Math.min(r,a)},${c}`);
+const occ=(r,c)=>P.some(p=>!p.out&&p.r===r&&p.col===c);
+function path(p,goal=p.goal){
+  sync();
+  const q=[[p.r,p.col,null,0]],seen=new Set([p.r*N+p.col]);
+  for(let i=0;i<q.length;i++){
+    const [r,c,first,d]=q[i];
+    if(goal(r,c))return{d,first};
+    for(const [x,y] of DIRS){const a=r+x,b=c+y;
+      if(open(r,c,a,b)&&!seen.has(a*N+b)){seen.add(a*N+b);q.push([a,b,first||[a,b],d+1]);}}
+  }
+  return null;
+}
+function moves(p){
+  sync();
+  const out=[];
+  for(const [x,y] of DIRS){
+    const a=p.r+x,b=p.col+y;
+    if(!open(p.r,p.col,a,b))continue;
+    if(!occ(a,b)){out.push([a,b]);continue;}
+    const j=a+x,k=b+y;
+    if(open(a,b,j,k)&&!occ(j,k))out.push([j,k]);
+    else for(const [s,t] of [[y,x],[-y,-x]])if(open(a,b,a+s,b+t)&&!occ(a+s,b+t))out.push([a+s,b+t]);
+  }
+  return out;
+}
+function legalWall(k){
+  const [t,y,x]=k.split(','),taken=new Set([...walls.keys()].flatMap(units));
+  const inside=e=>{const [d,r,c]=e.split(',');return +r>=0&&+c>=0&&+r<(d==='h'?N-1:N)&&+c<(d==='v'?N-1:N);};
+  if(walls.has(k)||units(k).some(e=>!inside(e)||taken.has(e)))return false;
+  if((t==='h'&&walls.has(`v,${y},${x}`))||(t==='v'&&walls.has(`h,${y},${x}`)))return false;
+  walls.set(k,turn);
+  const ok=P.every(p=>p.out||path(p));
+  walls.delete(k);
+  return ok;
+}
+const adjacent=p=>[...walls.keys()].filter(k=>units(k).some(e=>sides(p.r,p.col).includes(e)));
+function brick(k,color,alpha=1){
+  return`<g fill="${color}" opacity="${alpha}">`+units(k).map(e=>{const [d,r,c]=e.split(',');return d==='h'?`<rect x="${+c-.08}" y="${+r+.86}" width="1.16" height=".28" rx=".08"/>`:`<rect x="${+c+.86}" y="${+r-.08}" width=".28" height="1.16" rx=".08"/>`;}).join('')+'</g>';
+}
+function next(){do turn=(turn+1)%P.length;while(P[turn].out);P[turn].left=20;mode=null;drag=ghost=null;if(P[turn].time<60&&!P[turn].ai)buzz();draw();ai();}
+function move(a,b){
+  const p=P[turn];p.r=a;p.col=b;note='';
+  if(bonus&&a===C&&b===C){bonus=false;p.walls+=2;p.breaks+=2;note=p.n+' prend le bonus : +2 murs, +2 casse-murs.';}
+  if(p.goal(a,b))return end(p);
+  next();
+}
+function place(k){P[turn].walls--;walls.set(k,turn);note=P[turn].n+' pose un mur.';next();}
+function smash(k){P[turn].breaks--;walls.delete(k);note=P[turn].n+' casse un mur.';next();}
+function ai(){
+  clearTimeout(timer);
+  if(winner||!P[turn].ai)return;
+  timer=setTimeout(()=>{
+    const p=P[turn],me=path(p).d;
+    if(p.breaks)for(const k of adjacent(p)){
+      const w=walls.get(k);walls.delete(k);const d=path(p).d;walls.set(k,w);
+      if(me-d>=2)return smash(k);
+    }
+    const foe=P.filter(o=>o!==p&&!o.out).map(o=>({o,d:path(o).d})).sort((a,b)=>a.d-b.d)[0];
+    if(p.walls&&(p.lv>2?foe.d<=me+1&&(foe.d<9||Math.random()<.5):p.lv===2?foe.d<=me&&(foe.d<6||Math.random()<.3):Math.random()<.08)){
+      let best=null,score=1;
+      for(const t of ['h','v','A','B','C','D'])for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+        const k=`${t},${r},${c}`;
+        if(!legalWall(k))continue;
+        walls.set(k,turn);
+        const s=path(foe.o).d-foe.d-(path(p).d-me)+Math.random()*.1;
+        walls.delete(k);
+        if(s>score){score=s;best=k;}
+      }
+      if(best)return place(best);
+    }
+    const toStar=bonus&&path(p,(r,c)=>r===C&&c===C);
+    const goal=toStar&&toStar.d<=4?(r,c)=>r===C&&c===C:p.goal;
+    const list=moves(p).map(([a,b])=>{const x=path({r:a,col:b},goal);return{a,b,s:(x?x.d:999)+Math.random()*(p.lv===1?4:.3)};}).sort((a,b)=>a.s-b.s);
+    list.length?move(list[0].a,list[0].b):next();
+  },600);
+}
+function draw(){
+  const p=P[turn],human=!winner&&!p.ai;
+  let s='';
+  P.forEach(q=>{for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(q.goal(r,c))s+=`<rect x="${c}" y="${r}" width="1" height="1" fill="${q.c}" opacity=".25"/>`;});
+  for(let i=1;i<N;i++)s+=`<path d="M${i} 0V15M0 ${i}H15" stroke="var(--line)" stroke-width=".05"/>`;
+  if(bonus)s+=`<text x="7.5" y="7.85" font-size="1" text-anchor="middle" fill="#d99a00">★</text>`;
+  if(human&&!mode)for(const [a,b] of moves(p))s+=`<circle cx="${b+.5}" cy="${a+.5}" r=".18" fill="${p.c}" opacity=".6"/>`;
+  for(const [k,o] of walls)s+=brick(k,P[o].w||P[o].c);
+  if(ghost){const ok=legalWall(ghost);s+=brick(ghost,ok?p.c:'#888',.45);}
+  P.forEach((q,i)=>q.out||(s+=`<circle cx="${q.col+.5}" cy="${q.r+.5}" r=".36" fill="${q.c}" stroke="var(--ink)" stroke-width="${i===turn?.14:0}"/>`));
+  $('#board').innerHTML=s;
+  $('#players').innerHTML=P.map((q,i)=>`<div class="card" style="border-color:${q.c};opacity:${q.out?.4:1};${i===turn?'outline:2px solid var(--ink)':''}"><span class="${ANIM[q.av]||''}">${q.av}</span><div>${esc(q.n)} ${q.say||''}${i&&!q.ai?' <button data-add aria-label="Ajouter en ami">➕</button>':''}<small><svg class="ic" viewBox="0 0 40 40"><rect x="2" y="15" width="36" height="10"/></svg> ${q.walls}  🔨 ${q.breaks}</small></div><time id="t${i}" class="${q.time<60?'bomb':''}">${clock(q.time)}</time></div>`).join('');
+  const me=p.ai?P.find(q=>!q.ai):p;$('#wn').textContent='×'+me.walls;$('#bn').textContent='×'+me.breaks;
+  $('#resign').textContent=winner?'Retour à l’accueil':'🏳️ Se résigner';
+  document.querySelectorAll('[data-m],[data-w]').forEach(b=>{b.classList.toggle('on',b.dataset.m===mode);b.disabled=!human||(b.dataset.m==='break'?!p.breaks:!p.walls);});
+  const help=mode?'touche le mur à casser, à côté de ton pion.':'touche un point pour avancer, ou glisse un mur sur le plateau.';
+  $('#msg').textContent=winner?`${winner.n} gagne la partie !`:`${note} Tour de ${p.n}${p.ai?'…':' : '+help}`;
+}
+$('#board').onclick=e=>{
+  if(winner||P[turn].ai)return;
+  const p=P[turn],pt=new DOMPoint(e.clientX,e.clientY).matrixTransform($('#board').getScreenCTM().inverse());
+  const x=pt.x,y=pt.y,r=Math.floor(y),c=Math.floor(x);
+  if(!inB(r,c))return;
+  if(!mode){if(moves(p).some(([a,b])=>a===r&&b===c))move(r,c);return;}
+  if(mode==='break'){
+    const dist=k=>Math.min(...units(k).map(e=>{const [d,a,b]=e.split(',');return d==='h'?Math.hypot(Math.max(0,Math.abs(x-b-.5)-.5),y-a-1):Math.hypot(x-b-1,Math.max(0,Math.abs(y-a-.5)-.5));}));
+    const k=adjacent(p).sort((i,j)=>dist(i)-dist(j))[0];
+    if(k&&dist(k)<.7)smash(k);else{note='Choisis un mur collé à ton pion.';draw();}
+  }
+};
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=mode===b.dataset.m?null:b.dataset.m;note='';draw();});
+function spot(e){
+  const pt=new DOMPoint(e.clientX,e.clientY-(e.pointerType==='touch'?50:0)).matrixTransform($('#board').getScreenCTM().inverse()),x=pt.x,y=pt.y;
+  if(x<0||y<0||x>=N||y>=N)return null;
+  const at=z=>Math.max(0,Math.min(N-2,Math.round(z)-1));
+  return drag==='h'||drag==='v'?`${drag},${at(y)},${at(x)}`:`${drag},${Math.floor(y)},${Math.floor(x)}`;
+}
+document.querySelectorAll('[data-w]').forEach(w=>{
+  w.onpointerdown=e=>{e.preventDefault();drag=w.dataset.w;mode=null;note='';w.setPointerCapture(e.pointerId);draw();};
+  w.onpointermove=e=>{if(!drag)return;const g=spot(e);if(g!==ghost){ghost=g;draw();}};
+  w.onpointerup=e=>{
+    if(!drag)return;const k=spot(e);drag=ghost=null;
+    if(k&&legalWall(k))return place(k);
+    if(k)note='Mur refusé : place prise ou joueur enfermé.';draw();
+  };
+  w.onpointercancel=()=>{drag=ghost=null;draw();};
+});
+let cfg={name:'Joueur',av:'🦁',wall:'',emo:'👍 😂 😮',son:true,vib:true,theme:'',pts:0};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem('muraille')));}catch{}
+var user=null;
+const save=()=>{try{localStorage.setItem('muraille',JSON.stringify(cfg));}catch{}push();};
+const esc=t=>t.replace(/[<>&]/g,'');
+const clock=t=>{const s=Math.max(0,Math.ceil(t));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+function buzz(){if(cfg.vib)navigator.vibrate?.(200);if(cfg.son)try{const a=new AudioContext(),o=a.createOscillator();o.connect(a.destination);o.start();o.stop(a.currentTime+.12);o.onended=()=>a.close();}catch{}}
+function show(id){for(const s of ['home','rank','profile','game'])$('#'+s).hidden=s!==id;$('nav').hidden=id==='game';$('#top').hidden=id==='game';stats();$('#score').textContent=`${cfg.av}  ${cfg.name} : ${cfg.pts} points`;}
+function stats(){$('#stats').textContent=`🏆 Rang —  ⭐ ${cfg.pts}  🪙 ${cfg.coins}`;}
+// Catégorie 1 à 10 de l’adversaire ; l’excédent va dans les catégories du bas.
+function category(rank,total){
+  if(total<10)return rank;
+  const size=Math.floor(total/10),small=10-total%10;
+  return rank<=small*size?Math.ceil(rank/size):small+Math.ceil((rank-small*size)/(size+1));
+}
+// À appeler uniquement après une victoire en ligne.
+function reward(rank,total){cfg.pts+=110-10*category(rank,total);cfg.coins+=20;save();stats();}
+function end(w){winner=w||{n:'L’IA'};clearTimeout(timer);drag=ghost=null;draw();}
+function out(p,why){
+  p.out=true;note=`${p.n} ${why}.`;
+  const left=P.filter(q=>!q.out);
+  if(left.length===1)return end(left[0]);
+  if(left.every(q=>q.ai))return end(null);
+  p===P[turn]?next():draw();
+}
+function start(n,solo){
+  clearTimeout(timer);drag=ghost=null;
+  P=SEATS.slice(0,n).map((s,i)=>{const ai=solo&&i>0;return{...s,n:i?(ai?`IA ${s.n} N${V.lv[i-1]}`:'Ami '+i):cfg.name,lv:ai?V.lv[i-1]:0,av:i?(ai?'🤖':'🙂'):cfg.av,w:i?'':cfg.wall,walls:10,breaks:0,ai,time:300,left:20,miss:0};});
+  walls=new Map();turn=0;mode=null;winner=null;bonus=true;note='';
+  $('#emos').innerHTML=cfg.emo.map(e=>`<button data-say="${e}">${e}</button>`).join('')+'<button data-more aria-label="Tous mes emojis">▸</button>';
+  show('game');draw();
+}
+setInterval(()=>{
+  if($('#game').hidden||winner)return;
+  const p=P[turn],before=p.time;p.time-=.25;p.left-=.25;
+  const t=$('#t'+turn);t.textContent=clock(p.time);t.classList.toggle('bomb',p.time<60);
+  if(before>=60&&p.time<60&&!p.ai)buzz();
+  if(p.time<=0)return out(p,'a épuisé son temps');
+  if(p.left<=0){if(++p.miss>=3)return out(p,'est disqualifié');note=`${p.n} passe son tour (${p.miss}/3).`;next();}
+},250);
+function say(x){const q=P[turn].ai?P.find(y=>!y.ai):P[turn];q.say=x;draw();setTimeout(()=>{q.say='';draw();},2500);}
+let sure=0;
+$('#resign').onclick=()=>{
+  if(winner)return show('home');
+  if(Date.now()-sure>3000){sure=Date.now();$('#resign').textContent='Toucher encore pour confirmer';return;}
+  sure=0;const solo=P.filter(q=>!q.ai);out(solo.length===1?solo[0]:P[turn],'se résigne');
+};
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>show(b.dataset.s));
+const D=$('#dlg'),V={t:'',n:2,lv:[1,1,1],code:'',msg:''};
+const pop=h=>{D.innerHTML=h+'<p><button data-x>Fermer</button></p>';D.open||D.showModal();};
+function view(){
+  const count=`<div class="row">${[2,3,4].map(n=>`<button data-n="${n}" class="${n===V.n?'on':''}">${n} joueurs</button>`).join('')}</div>`,msg=`<p>${V.msg}</p>`;
+  if(V.t==='online')pop(`<h2>Match en ligne : 1 contre 1</h2><p>La recherche d’un adversaire a besoin du serveur, qui n’est pas encore en place.</p>`);
+  else if(V.t==='ai')pop(`<h2>Contre l’IA</h2>${count}${V.lv.slice(0,V.n-1).map((l,i)=>`<p><label>IA ${i+1} <select data-lv="${i}">${[1,2,3].map(x=>`<option value="${x}" ${x===l?'selected':''}>Niveau ${x}</option>`).join('')}</select></label></p>`).join('')}<button class="big main" data-go>Jouer</button>`);
+  else pop(`<h2>Jouer avec un ami</h2><div class="two"><div class="box"><h2>Créer une table</h2>${count}<button data-make>Créer</button>${V.code?`<h2>${V.code}</h2><button data-copy>Copier</button> <button data-share>Partager</button>`:''}</div><div class="box"><h2>Rejoindre</h2><input placeholder="Code" aria-label="Code de la table" maxlength="6"><button data-join>Rejoindre</button></div></div>${msg}<p>Les tables à distance ne fonctionnent pas encore.</p><button class="big" data-go>Jouer sur ce téléphone</button>`);
+}
+const ANIM={'🚀':'hop','🐉':'hop','🦄':'spin','👻':'hop','🌟':'spin'};
+const SHOP={
+  wall:['🧱','Mur',[['',0,'Couleur d’origine'],['#8a4b2a',0,'Bois'],['#7b8794',0,'Pierre'],['#8e44ad',100,'Violet']]],
+  av:['🙂','Mes avatars',[['🦁',0],['🦅',0],['🐘',0],['🐆',0],['👑',100],['🦍',100],['👻',200],['🚀',200],['🌟',300],['🐉',400],['🦄',400]]],
+  emo:['😀','Mes emojis',[['👍',0],['😂',0],['😮',0],['😭',0],['😡',0],['😀',0],['😉',0],['😅',0],['🙏',0],['😴',50],['🤣',50],['😱',50],['😇',50],['🤯',100],['😈',100],['🤡',100],['💀',150],['🏆',150],['❤️',150],['😎',50],['🔥',50],['👏',50],['🤔',50],['😜',100],['💪',100],['🥳',150]]]
+};
+if(typeof cfg.emo==='string')cfg.emo=cfg.emo.split(' ');
+cfg.coins??=0;cfg.own??=[];
+if(!cfg.v2){cfg.pts=0;cfg.coins=0;cfg.v2=1;save();}
+if(!cfg.v3){cfg.emo=[...new Set([...cfg.emo,'😀','😉','😅','🙏'])].slice(0,6);if(cfg.name==='Joueur')cfg.name='Joueur1';cfg.v3=1;save();}
+const rows=keys=>keys.map(k=>{const [icon,label,list]=SHOP[k],cur=k==='emo'?cfg.emo.join(''):k==='wall'?list.find(x=>x[0]===cfg.wall)?.[2]||'':cfg.av;return`<button class="line" data-shop="${k}"><i>${icon}</i><span>${label}</span><em>${cur}</em><b>›</b></button>`;}).join('');
+function choices(){stats();$('#r1').innerHTML=rows(['wall','av','emo']);$('#r2').innerHTML=rows(['av']);}
+function shop(k,msg=''){
+  const [,label,list]=SHOP[k];
+  pop(`<h2>${label}</h2><p>🪙 ${cfg.coins} pièces. 20 par victoire en ligne.</p><div class="row">${list.map(([v,price,name],i)=>{const on=k==='emo'?cfg.emo.includes(v):cfg[k]===v;return`<button data-item="${k},${i}" class="${on?'on':''}"><span class="${ANIM[v]||''}">${name||v}</span>${price&&!cfg.own.includes(v)?` 🪙${price}`:''}</button>`;}).join('')}</div><p>${msg}</p>`);
+}
+async function take(k,i){
+  const [v,price]=SHOP[k][2][i];
+  if(price&&!cfg.own.includes(v)){if(!user)return shop(k,'Connecte-toi pour acheter.');if(cfg.coins<price)return shop(k,'Pas assez de pièces.');const {data,error}=await sb.rpc('buy_item',{item:v});if(error)return shop(k,'Achat impossible.');applyProfile(data);}
+  if(k!=='emo')cfg[k]=v;else if(!cfg.emo.includes(v))cfg.emo=[...cfg.emo,v].slice(-6);else if(cfg.emo.length>1)cfg.emo=cfg.emo.filter(e=>e!==v);
+  save();choices();shop(k);
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.shop)shop(d.shop);
+  else if(d.item){const [k,i]=d.item.split(',');take(k,+i);}
+  else if(d.play){V.t=d.play;V.msg='';view();}
+  else if(d.n){V.n=+d.n;V.code='';view();}
+  else if(d.say){D.close();say(d.say);}
+  else if('more'in d)pop(`<h2>Mes emojis</h2><div class="row">${SHOP.emo[2].filter(([v,price])=>!price||cfg.own.includes(v)).map(([v])=>`<button data-say="${v}">${v}</button>`).join('')}</div>`);
+  else if('add'in d){note='L’ajout d’amis sera actif avec le serveur.';draw();}
+  else if('x'in d)D.close();
+  else if('go'in d){D.close();start(V.n,V.t==='ai');}
+  else if('make'in d){V.code=Math.random().toString(36).slice(2,8).toUpperCase();view();}
+  else if('join'in d){V.msg='Rejoindre une table sera possible avec le serveur.';view();}
+  else if('copy'in d||'share'in d){try{if('share'in d&&navigator.share)await navigator.share({text:'Code BlockMe : '+V.code});else{await navigator.clipboard.writeText(V.code);V.msg='Code copié.';view();}}catch{V.msg='Note le code : '+V.code;view();}}
+});
+D.onchange=e=>{if(e.target.dataset.lv)V.lv[e.target.dataset.lv]=+e.target.value;};
+const theme=()=>cfg.theme?document.documentElement.dataset.theme=cfg.theme:delete document.documentElement.dataset.theme;
+$('#name').value=cfg.name;$('#name').onchange=e=>{cfg.name=esc(e.target.value.trim())||'Joueur';save();};
+for(const k of ['son','vib']){$('#'+k).checked=cfg[k];$('#'+k).onchange=e=>{cfg[k]=e.target.checked;save();};}
+$('#theme').value=cfg.theme;$('#theme').onchange=e=>{cfg.theme=e.target.value;save();theme();};
+
+const sb=window.supabase.createClient('https://ocsyuxlnesolyxhutjgi.supabase.co','sb_publishable_r5poBdq5TxeVuwgreZqrVA_QbRCRm8B');
+let recovery=false,amsg='';
+function applyProfile(p){
+  Object.assign(cfg,{name:p.pseudo,av:p.avatar,wall:p.wall,emo:p.emojis,own:p.owned,pts:p.points,coins:p.coins});
+  try{localStorage.setItem('muraille',JSON.stringify(cfg));}catch{}
+  $('#name').value=cfg.name;choices();
+}
+async function loadProfile(){const {data}=await sb.rpc('my_profile');if(data&&data[0])applyProfile(data[0]);}
+async function push(){
+  if(!user)return;
+  const {error}=await sb.from('profiles').update({pseudo:cfg.name,avatar:cfg.av,wall:cfg.wall,emojis:cfg.emo}).eq('id',user.id);
+  if(error){amsg=error.code==='23505'?'Ce pseudo est déjà pris.':'Modification refusée (pseudo de 3 à 20 caractères).';await loadProfile();acct();}
+}
+function acct(){
+  const m=amsg?`<p>${amsg}</p>`:'';
+  $('#acct').innerHTML=recovery?`<h2>Nouveau mot de passe</h2><input id="pw" type="password" autocomplete="new-password" placeholder="Nouveau mot de passe"><button data-a="newpw">Enregistrer</button>${m}`
+  :user?`<h2>Compte</h2>Connecté : ${esc(user.email||'')}<button data-a="out">Se déconnecter</button>${m}`
+  :`<h2>Compte</h2>Crée un compte pour garder tes points et tes pièces si tu changes de téléphone.<input id="em" type="email" autocomplete="email" placeholder="Email"><input id="pw" type="password" autocomplete="current-password" placeholder="Mot de passe (6 caractères minimum)"><button data-a="up">Créer un compte</button><button data-a="in">Se connecter</button><button data-a="lost">Mot de passe oublié</button>${m}`;
+}
+document.addEventListener('click',async e=>{
+  const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
+  const email=$('#em')?.value.trim(),password=$('#pw')?.value;amsg='';
+  let r;
+  if(a==='up'){r=await sb.auth.signUp({email,password});if(!r.error&&!r.data.session)amsg='Vérifie ta boîte email pour confirmer ton compte.';}
+  else if(a==='in')r=await sb.auth.signInWithPassword({email,password});
+  else if(a==='lost'){r=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.href.split('#')[0]});if(!r.error)amsg='Un lien de réinitialisation vient d’être envoyé.';}
+  else if(a==='newpw'){r=await sb.auth.updateUser({password});if(!r.error){recovery=false;amsg='Mot de passe changé.';}}
+  else if(a==='out'){await sb.auth.signOut();Object.assign(cfg,{pts:0,coins:0,own:[]});save();stats();}
+  if(r?.error)amsg='Échec : '+r.error.message;
+  acct();
+});
+sb.auth.onAuthStateChange((ev,session)=>{
+  user=session?.user||null;
+  if(ev==='PASSWORD_RECOVERY'){recovery=true;show('profile');}
+  if(user)setTimeout(loadProfile,0);
+  acct();
+});
+acct();
+theme();choices();show('home');
+</script></body></html>
